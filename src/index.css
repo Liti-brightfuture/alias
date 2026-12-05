@@ -225,3 +225,8 @@ input[type='checkbox'] { width: 26px; height: 26px; accent-color: var(--accent);
 .result.guessed .result-word { color: var(--ok); }
 .result.skipped .result-word { color: var(--bad); text-decoration: line-through; }
 .result.last { border: 2px dashed var(--accent); }
+
+.mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--card); padding: 6px; border-radius: 16px; }
+.mode-switch .btn { background: transparent; color: var(--muted); }
+.mode-switch .btn.active { background: var(--accent); color: #2a1f00; }
+.bench { background: #3d3585; border-radius: 12px; padding: 10px; font-size: 1.1rem; }

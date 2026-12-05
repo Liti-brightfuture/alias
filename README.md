@@ -14,6 +14,12 @@ Joc de tip Alias pentru o singură cameră și un singur dispozitiv: telefonul s
 - În ultimele 5 secunde ecranul pulsează roșu, iar la expirarea timpului se aude un semnal sonor (merge și pe iPhone, inclusiv pe silențios, pe iOS 17+).
 - Pe tablă, căsuța fiecărei echipe e colorată în culoarea ei, iar pionul are numărul echipei.
 
+## Modul „Fete vs Băieți”
+- Se alege din setup. Două echipe, **Fete** (roz) și **Băieți** (albastru), cu numele jucătorilor introduse la început.
+- Fetele își explică între ele **cuvinte de băieți**: mașini, scule, fotbal, jocuri video, bere, grătar etc. Băieții își explică **cuvinte de fete**: machiaj, unghii, păr, modă, skincare, seriale etc. Pachetele sunt în `src/words-gender.ts`.
+- La fiecare tură, 1 jucător explică și 2 ghicesc. Ceilalți stau pe bară și nu au voie să ajute. Cu 4 băieți, rotația e: B1 explică, B2 și B3 ghicesc, B4 pe bară; apoi B2 explică, B3 și B4 ghicesc, B1 pe bară; și tot așa.
+- Nu există căsuțe ★ și nici ultimul cuvânt: când expiră timpul, cuvântul de pe ecran nu se punctează.
+
 ## Dezvoltare
 ```bash
 npm install

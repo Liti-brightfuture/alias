@@ -15,10 +15,13 @@ import {
   turnPoints,
   undoLastTurn,
   type Game,
+  type Mode,
+  type NewTeam,
   type Settings,
   type Team,
 } from './game'
 import { WORDS_GENERAL, WORDS_SPICY } from './words'
+import { WORDS_FEMALE, WORDS_FEMALE_SPICY, WORDS_MALE, WORDS_MALE_SPICY } from './words-gender'
 import { playTimeUp, unlockAudio } from './sound'
 
 type Update = (fn: (g: Game) => Game) => void
@@ -59,62 +62,109 @@ export default function App() {
 /* ───────────────────────── Setup ───────────────────────── */
 
 const SETUP_KEY = 'alias-ro-setup'
+const SETUP_KEY_GENDER = 'alias-ro-setup-gender'
+const MODE_KEY = 'alias-ro-mode'
 type SetupTeam = { name: string; players: string[] }
+
+const GIRLS_COLOR = '#ec4899'
+const BOYS_COLOR = '#3b82f6'
+/** Fetele explică cuvinte de băieți, băieții explică cuvinte de fete. */
+const GENDER_META = [
+  { color: GIRLS_COLOR, wordPool: 'male' as const, label: 'explică cuvinte de băieți' },
+  { color: BOYS_COLOR, wordPool: 'female' as const, label: 'explică cuvinte de fete' },
+]
+const defaultGenderTeams = (): SetupTeam[] => [
+  { name: 'Fete', players: ['', '', ''] },
+  { name: 'Băieți', players: ['', '', '', ''] },
+]
+
+function readJson<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null
+  } catch {
+    return null
+  }
+}
 
 function defaultTeams(n: number, prev: SetupTeam[] = []): SetupTeam[] {
   return Array.from({ length: n }, (_, i) => prev[i] ?? { name: `Echipa ${i + 1}`, players: ['', ''] })
 }
 
 function Setup({ onStart }: { onStart: (g: Game) => void }) {
-  const saved = (() => {
-    try {
-      return JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null') as {
-        teams: SetupTeam[]
-        settings: Settings
-      } | null
-    } catch {
-      return null
-    }
-  })()
+  type Saved = { teams: SetupTeam[]; settings: Settings }
+  const saved = readJson<Saved>(SETUP_KEY)
+  const savedGender = readJson<Saved>(SETUP_KEY_GENDER)
 
-  const [teams, setTeams] = useState<SetupTeam[]>(saved?.teams ?? defaultTeams(4))
+  const [mode, setMode] = useState<Mode>(readJson<Mode>(MODE_KEY) ?? 'classic')
+  const gender = mode === 'gender'
+  const [classicTeams, setClassicTeams] = useState<SetupTeam[]>(saved?.teams ?? defaultTeams(4))
+  const [genderTeams, setGenderTeams] = useState<SetupTeam[]>(savedGender?.teams ?? defaultGenderTeams())
+  const teams = gender ? genderTeams : classicTeams
+  const setTeams = gender ? setGenderTeams : setClassicTeams
   const [settings, setSettings] = useState<Settings>(
-    saved?.settings ?? { turnSeconds: 60, boardLength: 50, includeSpicy: true },
+    (gender ? savedGender?.settings : saved?.settings) ??
+      saved?.settings ?? { turnSeconds: 60, boardLength: 50, includeSpicy: true },
   )
 
   const setTeam = (i: number, t: SetupTeam) => setTeams(teams.map((x, j) => (j === i ? t : x)))
+  const colorOf = (i: number) => (gender ? GENDER_META[i].color : TEAM_COLORS[i])
+  const maxPlayers = gender ? 6 : 4
 
   const start = () => {
-    const clean = teams.map((t, i) => ({
-      name: t.name.trim() || `Echipa ${i + 1}`,
+    const clean: SetupTeam[] = teams.map((t, i) => ({
+      name: t.name.trim() || (gender ? defaultGenderTeams()[i].name : `Echipa ${i + 1}`),
       players: t.players.map((p, j) => p.trim() || `Jucător ${j + 1}`),
     }))
-    localStorage.setItem(SETUP_KEY, JSON.stringify({ teams: clean, settings }))
-    onStart(newGame(clean, settings))
+    const s: Settings = { ...settings, mode }
+    localStorage.setItem(gender ? SETUP_KEY_GENDER : SETUP_KEY, JSON.stringify({ teams: clean, settings: s }))
+    localStorage.setItem(MODE_KEY, JSON.stringify(mode))
+    const full: NewTeam[] = gender
+      ? clean.map((t, i) => ({ ...t, color: GENDER_META[i].color, wordPool: GENDER_META[i].wordPool, maxGuessers: 2 }))
+      : clean
+    onStart(newGame(full, s))
   }
+
+  const spicyCounts = gender
+    ? `${WORDS_FEMALE.length} de fete + ${WORDS_MALE.length} de băieți, plus ${WORDS_FEMALE_SPICY.length + WORDS_MALE_SPICY.length} deocheate`
+    : `${WORDS_GENERAL.length} normale + ${WORDS_SPICY.length} deocheate`
 
   return (
     <div className="screen setup">
       <h1 className="logo">ALIAS</h1>
       <p className="subtitle">Explică fără să spui cuvântul!</p>
 
+      <div className="mode-switch">
+        <button className={`btn ${!gender ? 'active' : ''}`} onClick={() => setMode('classic')}>
+          Clasic
+        </button>
+        <button className={`btn ${gender ? 'active' : ''}`} onClick={() => setMode('gender')}>
+          Fete vs Băieți
+        </button>
+      </div>
+
       <section className="card">
         <div className="row between">
           <h2>Echipe</h2>
-          <div className="stepper">
+          {!gender && <div className="stepper">
             <button disabled={teams.length <= 2} onClick={() => setTeams(teams.slice(0, -1))}>−</button>
             <span>{teams.length}</span>
             <button disabled={teams.length >= 6} onClick={() => setTeams(defaultTeams(teams.length + 1, teams))}>+</button>
-          </div>
+          </div>}
         </div>
         {teams.map((t, i) => (
-          <div key={i} className="team-edit" style={{ borderColor: TEAM_COLORS[i] }}>
+          <div key={i} className="team-edit" style={{ borderColor: colorOf(i) }}>
             <input
               className="team-name"
               value={t.name}
               placeholder={`Echipa ${i + 1}`}
               onChange={(e) => setTeam(i, { ...t, name: e.target.value })}
             />
+            {gender && (
+              <small className="muted">
+                {GENDER_META[i].label} · la fiecare tură: 1 explică, 2 ghicesc
+                {t.players.length > 3 ? `, ${t.players.length - 3} pe bară` : ''}
+              </small>
+            )}
             {t.players.map((p, j) => (
               <input
                 key={j}
@@ -126,12 +176,12 @@ function Setup({ onStart }: { onStart: (g: Game) => void }) {
               />
             ))}
             <div className="row small-actions">
-              {t.players.length < 4 && (
+              {t.players.length < maxPlayers && (
                 <button className="link" onClick={() => setTeam(i, { ...t, players: [...t.players, ''] })}>
                   + jucător
                 </button>
               )}
-              {t.players.length > 2 && (
+              {t.players.length > (gender ? 3 : 2) && (
                 <button className="link" onClick={() => setTeam(i, { ...t, players: t.players.slice(0, -1) })}>
                   − jucător
                 </button>
@@ -170,7 +220,7 @@ function Setup({ onStart }: { onStart: (g: Game) => void }) {
           <span>
             Include cuvinte deocheate 🌶️
             <small className="muted block">
-              {WORDS_GENERAL.length} normale + {WORDS_SPICY.length} deocheate
+              {spicyCounts}
             </small>
           </span>
           <input
@@ -186,9 +236,20 @@ function Setup({ onStart }: { onStart: (g: Game) => void }) {
         <ul>
           <li>Explici cuvântul colegilor fără să-l spui, fără rădăcina lui și fără limbi străine.</li>
           <li><b>Ghicit</b> = +1 căsuță. <b>Sărit</b> sau greșeală = −1 căsuță.</li>
-          <li>Când expiră timpul, <b>ultimul cuvânt</b> îl poate ghici oricine; punctul merge la echipa care l-a ghicit.</li>
-          <li>Pe căsuțele ★ ghicesc <b>toate echipele</b>; fiecare cuvânt merge la echipa care îl ghicește prima.</li>
-          <li>Explicatorul se schimbă la fiecare tură în cadrul echipei.</li>
+          {gender ? (
+            <>
+              <li>Fetele își explică între ele <b>cuvinte de băieți</b>, iar băieții <b>cuvinte de fete</b>.</li>
+              <li>La fiecare tură, 1 jucător explică și 2 ghicesc. Dacă echipa are mai mulți, ceilalți stau pe bară și <b>nu au voie să ajute</b>.</li>
+              <li>Rotația e automată: fiecare explică pe rând și fiecare stă pe bară pe rând.</li>
+              <li>Când expiră timpul, cuvântul de pe ecran nu se mai punctează.</li>
+            </>
+          ) : (
+            <>
+              <li>Când expiră timpul, <b>ultimul cuvânt</b> îl poate ghici oricine; punctul merge la echipa care l-a ghicit.</li>
+              <li>Pe căsuțele ★ ghicesc <b>toate echipele</b>; fiecare cuvânt merge la echipa care îl ghicește prima.</li>
+              <li>Explicatorul se schimbă la fiecare tură în cadrul echipei.</li>
+            </>
+          )}
           <li>Când o echipă ajunge la final, runda se termină ca toate echipele să aibă același număr de ture. Câștigă cea mai avansată.</li>
         </ul>
       </details>
@@ -250,8 +311,8 @@ function Board({ game }: { game: Game }) {
 function BoardScreen({ game, update, onNewGame }: { game: Game; update: Update; onNewGame: () => void }) {
   const [admin, setAdmin] = useState(false)
   const team = game.teams[game.currentTeam]
-  const explainer = team.players[team.nextExplainer % team.players.length]
-  const special = game.specialCells.includes(team.position)
+  const preview = prepareTurn(game).turn!
+  const special = preview.allPlay
 
   return (
     <div className="screen">
@@ -269,7 +330,8 @@ function BoardScreen({ game, update, onNewGame }: { game: Game; update: Update; 
       <div className="next card" style={{ borderColor: team.color }}>
         <div className="muted">Urmează</div>
         <div className="next-team" style={{ color: team.color }}>{team.name}</div>
-        <div>Explică <b>{explainer}</b></div>
+        <div>Explică <b>{preview.explainer}</b> · ghicesc <b>{preview.guessers.join(', ')}</b></div>
+        {!!preview.bench?.length && <div className="muted">Stă pe bară: <b>{preview.bench.join(', ')}</b></div>}
         {special && <div className="badge">★ Căsuță specială: ghicesc toate echipele!</div>}
       </div>
 
@@ -377,8 +439,17 @@ function ReadyScreen({ game, update }: { game: Game; update: Update }) {
         Explică <b>{turn.explainer}</b>
       </div>
       <div className="ready-line">
-        Ghicește {turn.allPlay ? <b>toată lumea!</b> : <b>{turn.guessers.join(', ')}</b>}
+        {turn.allPlay || turn.guessers.length > 1 ? 'Ghicesc' : 'Ghicește'} {turn.allPlay ? <b>toată lumea!</b> : <b>{turn.guessers.join(', ')}</b>}
       </div>
+      {!!turn.bench?.length && (
+        <div className="bench">
+          🪑 Stă pe bară: <b>{turn.bench.join(', ')}</b>
+          <small className="block">nu are voie să ajute</small>
+        </div>
+      )}
+      {team.wordPool && team.wordPool !== 'general' && (
+        <div className="muted">Cuvinte de {team.wordPool === 'female' ? 'fete 💄' : 'băieți 🔧'}</div>
+      )}
       {turn.allPlay && (
         <div className="badge">★ Căsuță specială: toate echipele pot ghici. Admin-ul alege cine a ghicit fiecare cuvânt.</div>
       )}

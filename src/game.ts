@@ -1,4 +1,5 @@
 import { WORDS_GENERAL, WORDS_SPICY } from './words'
+import { WORDS_FEMALE, WORDS_FEMALE_SPICY, WORDS_MALE, WORDS_MALE_SPICY } from './words-gender'
 
 export const TEAM_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#06b6d4', '#a855f7', '#ec4899']
 
@@ -10,12 +11,21 @@ export type Team = {
   position: number
   /** indexul jucătorului care explică data viitoare */
   nextExplainer: number
+  /** pachetul de cuvinte pe care îl explică echipa (doar în modul Fete vs Băieți) */
+  wordPool?: WordPool
+  /** câți jucători ghicesc într-o tură; restul stau pe bară */
+  maxGuessers?: number
 }
+
+export type Mode = 'classic' | 'gender'
+export type WordPool = 'general' | 'female' | 'male'
 
 export type Settings = {
   turnSeconds: number
   boardLength: number
   includeSpicy: boolean
+  /** lipsă la jocurile salvate înainte de modul Fete vs Băieți = clasic */
+  mode?: Mode
 }
 
 export type WordResult = {
@@ -29,6 +39,8 @@ export type Turn = {
   teamId: number
   explainer: string
   guessers: string[]
+  /** jucători care stau pe bară tura asta */
+  bench?: string[]
   allPlay: boolean
   results: WordResult[]
   currentWord: string
@@ -58,6 +70,8 @@ export type Game = {
   finalRound: boolean
   deck: string[]
   deckPos: number
+  /** pachete separate pe echipă în modul Fete vs Băieți */
+  decks?: Partial<Record<WordPool, { cards: string[]; pos: number }>>
   phase: Phase
   turn: Turn | null
   lastTurnSummary: string | null
@@ -90,25 +104,50 @@ export function makeSpecialCells(length: number): number[] {
   return cells.sort((a, b) => a - b)
 }
 
-export function buildDeck(includeSpicy: boolean): string[] {
-  return shuffle(includeSpicy ? [...WORDS_GENERAL, ...WORDS_SPICY] : WORDS_GENERAL)
+const POOLS: Record<WordPool, [string[], string[]]> = {
+  general: [WORDS_GENERAL, WORDS_SPICY],
+  female: [WORDS_FEMALE, WORDS_FEMALE_SPICY],
+  male: [WORDS_MALE, WORDS_MALE_SPICY],
 }
 
-export function newGame(
-  teams: { name: string; players: string[] }[],
-  settings: Settings,
-): Game {
+export function buildDeck(includeSpicy: boolean, pool: WordPool = 'general'): string[] {
+  const [base, spicy] = POOLS[pool]
+  return shuffle(includeSpicy ? [...base, ...spicy] : base)
+}
+
+export const isGenderMode = (g: Game) => g.settings.mode === 'gender'
+
+export type NewTeam = {
+  name: string
+  players: string[]
+  color?: string
+  wordPool?: WordPool
+  maxGuessers?: number
+}
+
+export function newGame(teams: NewTeam[], settings: Settings): Game {
+  const gender = settings.mode === 'gender'
+  const decks: Game['decks'] = {}
+  if (gender) {
+    for (const t of teams) {
+      const pool = t.wordPool ?? 'general'
+      decks[pool] = { cards: buildDeck(settings.includeSpicy, pool), pos: 0 }
+    }
+  }
   return {
     settings,
     teams: teams.map((t, i) => ({
       id: i,
       name: t.name,
-      color: TEAM_COLORS[i % TEAM_COLORS.length],
+      color: t.color ?? TEAM_COLORS[i % TEAM_COLORS.length],
       players: t.players,
       position: 0,
       nextExplainer: 0,
+      wordPool: t.wordPool,
+      maxGuessers: t.maxGuessers,
     })),
-    specialCells: makeSpecialCells(settings.boardLength),
+    specialCells: gender ? [] : makeSpecialCells(settings.boardLength),
+    decks,
     currentTeam: 0,
     round: 1,
     finalRound: false,
@@ -122,7 +161,13 @@ export function newGame(
   }
 }
 
-export function drawWord(g: Game): Game & { drawn: string } {
+export function drawWord(g: Game, teamId: number): Game & { drawn: string } {
+  const pool = g.teams[teamId]?.wordPool
+  if (isGenderMode(g) && pool) {
+    let d = g.decks?.[pool] ?? { cards: buildDeck(g.settings.includeSpicy, pool), pos: 0 }
+    if (d.pos >= d.cards.length) d = { cards: buildDeck(g.settings.includeSpicy, pool), pos: 0 }
+    return { ...g, decks: { ...g.decks, [pool]: { cards: d.cards, pos: d.pos + 1 } }, drawn: d.cards[d.pos] }
+  }
   let deck = g.deck
   let pos = g.deckPos
   if (pos >= deck.length) {
@@ -136,9 +181,14 @@ export const isSpecial = (g: Game, cell: number) => g.specialCells.includes(cell
 
 export function prepareTurn(g: Game): Game {
   const team = g.teams[g.currentTeam]
-  const explainerIdx = team.nextExplainer % team.players.length
+  const n = team.players.length
+  const explainerIdx = team.nextExplainer % n
   const explainer = team.players[explainerIdx]
-  const guessers = team.players.filter((_, i) => i !== explainerIdx)
+  // ceilalți jucători, în ordinea rotației, începând cu cel de după explicator
+  const others = Array.from({ length: n - 1 }, (_, k) => team.players[(explainerIdx + 1 + k) % n])
+  const k = team.maxGuessers ?? others.length
+  const guessers = others.slice(0, k)
+  const bench = others.slice(k)
   return {
     ...g,
     phase: 'ready',
@@ -146,6 +196,7 @@ export function prepareTurn(g: Game): Game {
       teamId: team.id,
       explainer,
       guessers,
+      bench,
       allPlay: isSpecial(g, team.position),
       results: [],
       currentWord: '',
@@ -158,7 +209,7 @@ export function prepareTurn(g: Game): Game {
 
 export function startTurn(g: Game): Game {
   if (!g.turn) return g
-  const d = drawWord(g)
+  const d = drawWord(g, g.turn.teamId)
   const { drawn, ...rest } = d
   return {
     ...rest,
@@ -169,7 +220,7 @@ export function startTurn(g: Game): Game {
 
 export function answer(g: Game, result: 'guessed' | 'skipped', teamId: number | null): Game {
   if (!g.turn || g.phase !== 'playing') return g
-  const d = drawWord(g)
+  const d = drawWord(g, g.turn.teamId)
   const { drawn, ...rest } = d
   return {
     ...rest,
@@ -196,6 +247,10 @@ export function resume(g: Game): Game {
 
 export function timeUp(g: Game): Game {
   if (!g.turn || g.phase !== 'playing') return g
+  // Fete vs Băieți: fără ultimul cuvânt, se trece direct la rezumat
+  if (isGenderMode(g)) {
+    return { ...g, phase: 'summary', turn: { ...g.turn, endsAt: null, remainingMs: 0, lastWord: null } }
+  }
   return {
     ...g,
     phase: 'lastword',
