@@ -11,7 +11,7 @@ Joc de tip Alias pentru o singură cameră și un singur dispozitiv: telefonul s
 - Când o echipă ajunge la 🏁, runda se termină, ca toate echipele să aibă același număr de ture. Câștigă cea mai avansată; la egalitate se mai joacă o rundă.
 - **Admin (⚙️):** modifici pozițiile, alegi cine urmează, anulezi ultima tură sau începi un joc nou.
 - În rezumatul turei poți corecta orice cuvânt (✓/✗) înainte să muți pionii.
-- În ultimele 5 secunde ecranul pulsează roșu.
+- În ultimele 5 secunde ecranul pulsează roșu, iar la expirarea timpului se aude un semnal sonor (merge și pe iPhone, inclusiv pe silențios, pe iOS 17+).
 - Pe tablă, căsuța fiecărei echipe e colorată în culoarea ei, iar pionul are numărul echipei.
 
 ## Dezvoltare

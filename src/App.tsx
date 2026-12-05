@@ -19,6 +19,7 @@ import {
   type Team,
 } from './game'
 import { WORDS_GENERAL, WORDS_SPICY } from './words'
+import { playTimeUp, unlockAudio } from './sound'
 
 type Update = (fn: (g: Game) => Game) => void
 
@@ -385,6 +386,7 @@ function ReadyScreen({ game, update }: { game: Game; update: Update }) {
       <button
         className="btn primary huge"
         onClick={() => {
+          unlockAudio()
           update(startTurn)
         }}
       >
@@ -433,7 +435,10 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
   useWakeLock()
 
   useEffect(() => {
-    if (!paused && ms <= 0) update(timeUp)
+    if (!paused && ms <= 0) {
+      playTimeUp()
+      update(timeUp)
+    }
   }, [ms, paused, update])
 
   const guessed = turn.results.filter((r) => r.result === 'guessed').length
@@ -451,7 +456,10 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
         <span className="counts">
           <span className="ok">✓ {guessed}</span> <span className="bad">✗ {skipped}</span>
         </span>
-        <button className="btn ghost" onClick={() => update(paused ? resume : pause)}>
+        <button className="btn ghost" onClick={() => {
+            unlockAudio()
+            update(paused ? resume : pause)
+          }}>
           {paused ? '▶ Continuă' : 'Pauză'}
         </button>
       </div>
@@ -470,6 +478,7 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
               className="btn team-btn"
               style={{ background: t.color }}
               onClick={() => {
+                unlockAudio()
                 update((g) => answer(g, 'guessed', t.id))
               }}
             >
@@ -480,7 +489,8 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
             disabled={paused}
             className="btn skip wide"
             onClick={() => {
-              update((g) => answer(g, 'skipped', null))
+              unlockAudio()
+                update((g) => answer(g, 'skipped', null))
             }}
           >
             ✗ Sari (−1 pentru {team.name})
@@ -492,7 +502,8 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
             disabled={paused}
             className="btn skip"
             onClick={() => {
-              update((g) => answer(g, 'skipped', null))
+              unlockAudio()
+                update((g) => answer(g, 'skipped', null))
             }}
           >
             ✗ Sari
@@ -501,7 +512,8 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
             disabled={paused}
             className="btn ok"
             onClick={() => {
-              update((g) => answer(g, 'guessed', turn.teamId))
+              unlockAudio()
+                update((g) => answer(g, 'guessed', turn.teamId))
             }}
           >
             ✓ Ghicit
