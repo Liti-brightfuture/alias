@@ -1,6 +1,6 @@
 import { WORDS_GENERAL, WORDS_SPICY } from './words'
 
-export const TEAM_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#ec4899']
+export const TEAM_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#06b6d4', '#a855f7', '#ec4899']
 
 export type Team = {
   id: number
@@ -301,13 +301,5 @@ export function load(): Game | null {
     return raw ? (JSON.parse(raw) as Game) : null
   } catch {
     return null
-  }
-}
-
-export function vibrate(pattern: number | number[]) {
-  try {
-    navigator.vibrate?.(pattern)
-  } catch {
-    /* unele browsere (iOS) nu suportă vibrații */
   }
 }

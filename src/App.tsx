@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   TEAM_COLORS,
   adjustPosition,
@@ -14,7 +14,6 @@ import {
   timeUp,
   turnPoints,
   undoLastTurn,
-  vibrate,
   type Game,
   type Settings,
   type Team,
@@ -79,7 +78,7 @@ function Setup({ onStart }: { onStart: (g: Game) => void }) {
 
   const [teams, setTeams] = useState<SetupTeam[]>(saved?.teams ?? defaultTeams(4))
   const [settings, setSettings] = useState<Settings>(
-    saved?.settings ?? { turnSeconds: 60, boardLength: 40, includeSpicy: true },
+    saved?.settings ?? { turnSeconds: 60, boardLength: 50, includeSpicy: true },
   )
 
   const setTeam = (i: number, t: SetupTeam) => setTeams(teams.map((x, j) => (j === i ? t : x)))
@@ -216,15 +215,26 @@ function Board({ game }: { game: Game }) {
           {r.map((c) => {
             const special = game.specialCells.includes(c)
             const here = game.teams.filter((t) => Math.min(t.position, L) === c)
+            const occupied =
+              here.length > 0
+                ? {
+                    background: `linear-gradient(135deg, ${here
+                      .map((t, i) => `${t.color} ${(i / here.length) * 100}% ${((i + 1) / here.length) * 100}%`)
+                      .join(', ')})`,
+                  }
+                : undefined
             return (
               <div
                 key={c}
-                className={`cell ${special ? 'special' : ''} ${c === 0 ? 'start' : ''} ${c === L ? 'finish' : ''}`}
+                style={occupied}
+                className={`cell ${special ? 'special' : ''} ${c === 0 ? 'start' : ''} ${c === L ? 'finish' : ''} ${here.length ? 'occupied' : ''}`}
               >
                 <span className="cell-num">{c === 0 ? 'START' : c === L ? '🏁' : special ? '★' : c}</span>
                 <div className="tokens">
                   {here.map((t) => (
-                    <span key={t.id} className="token" style={{ background: t.color }} title={t.name} />
+                    <span key={t.id} className="token" style={{ background: t.color }} title={t.name}>
+                      {t.id + 1}
+                    </span>
                   ))}
                 </div>
               </div>
@@ -275,7 +285,7 @@ function TeamList({ game, highlight }: { game: Game; highlight?: number[] }) {
     <div className="team-list">
       {sorted.map((t) => (
         <div key={t.id} className={`team-row ${highlight?.includes(t.id) ? 'win' : ''}`}>
-          <span className="dot" style={{ background: t.color }} />
+          <span className="token big" style={{ background: t.color }}>{t.id + 1}</span>
           <span className="grow">
             <b>{t.name}</b>
             <small className="muted"> {t.players.join(' & ')}</small>
@@ -375,7 +385,6 @@ function ReadyScreen({ game, update }: { game: Game; update: Update }) {
       <button
         className="btn primary huge"
         onClick={() => {
-          vibrate(80)
           update(startTurn)
         }}
       >
@@ -421,21 +430,11 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
   const ms = useRemaining(game)
   const secs = Math.ceil(ms / 1000)
   const paused = turn.endsAt === null
-  const lastBuzz = useRef<number | null>(null)
   useWakeLock()
 
   useEffect(() => {
-    if (paused) return
-    if (ms <= 0) {
-      vibrate([400, 120, 400, 120, 600])
-      update(timeUp)
-      return
-    }
-    if (lastBuzz.current !== secs && (secs === 10 || secs <= 5)) {
-      lastBuzz.current = secs
-      vibrate(secs === 10 ? 250 : 120)
-    }
-  }, [ms, secs, paused, update])
+    if (!paused && ms <= 0) update(timeUp)
+  }, [ms, paused, update])
 
   const guessed = turn.results.filter((r) => r.result === 'guessed').length
   const skipped = turn.results.length - guessed
@@ -471,7 +470,6 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
               className="btn team-btn"
               style={{ background: t.color }}
               onClick={() => {
-                vibrate(40)
                 update((g) => answer(g, 'guessed', t.id))
               }}
             >
@@ -482,7 +480,6 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
             disabled={paused}
             className="btn skip wide"
             onClick={() => {
-              vibrate([50, 40, 50])
               update((g) => answer(g, 'skipped', null))
             }}
           >
@@ -495,7 +492,6 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
             disabled={paused}
             className="btn skip"
             onClick={() => {
-              vibrate([50, 40, 50])
               update((g) => answer(g, 'skipped', null))
             }}
           >
@@ -505,7 +501,6 @@ function PlayScreen({ game, update }: { game: Game; update: Update }) {
             disabled={paused}
             className="btn ok"
             onClick={() => {
-              vibrate(40)
               update((g) => answer(g, 'guessed', turn.teamId))
             }}
           >
